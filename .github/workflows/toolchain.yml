@@ -1,0 +1,88 @@
+name: build-toolchain
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Toolchain version (e.g. 1, 2, 3)"
+        type: string
+        required: true
+        default: "1"
+      push_image:
+        description: "Push the Docker image to ghcr.io"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends \
+            build-essential git cpio unzip rsync bc file wget curl ca-certificates python3 perl
+
+      - name: Cache Buildroot downloads
+        uses: actions/cache@v4
+        with:
+          path: .work/dl
+          key: br-dl-${{ hashFiles('configs/**') }}
+          restore-keys: br-dl-
+
+      - name: Build toolchain
+        run: bash build.sh
+
+      - name: Test the built toolchain
+        run: |
+          support/install-sdk.sh "a30-toolchain-v${VERSION}.tar.gz" "$RUNNER_TEMP/a30-toolchain"
+          support/test-toolchain.sh "$RUNNER_TEMP/a30-toolchain"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: a30-toolchain-v${{ inputs.version }}
+          path: a30-toolchain-v${{ inputs.version }}.*
+          retention-days: 90
+
+      - name: Publish to GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="toolchain-v${VERSION}"
+          FILES=(a30-toolchain-v${VERSION}.tar.gz a30-toolchain-v${VERSION}.tar.gz.sha256 a30-toolchain-v${VERSION}.info a30-toolchain-v${VERSION}.br2.fragment)
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${FILES[@]}" --clobber
+          else
+            gh release create "$TAG" "${FILES[@]}" --target "$GITHUB_SHA" \
+              --title "Toolchain v${VERSION}" \
+              --notes "arm-buildroot-linux-gnueabihf toolchain for Miyoo A30 (Buildroot/GCC versions: see .info)" \
+              --latest=false
+          fi
+
+      - name: Login GHCR
+        if: ${{ inputs.push_image }}
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - name: Build and push Docker image
+        if: ${{ inputs.push_image }}
+        run: |
+          IMG="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/a30-toolchain"
+          docker build --build-arg TOOLCHAIN_TARBALL="a30-toolchain-v${VERSION}.tar.gz" \
+            -t "$IMG:v${VERSION}" -t "$IMG:latest" .
+          docker run --rm "$IMG:v${VERSION}" /opt/a30-support/test-toolchain.sh /opt/a30-toolchain
+          docker push "$IMG:v${VERSION}"
+          docker push "$IMG:latest"
+          echo "Image: $IMG:v${VERSION}" >> "$GITHUB_STEP_SUMMARY"

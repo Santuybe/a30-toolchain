@@ -1,0 +1,6 @@
+.work/
+workspace/
+*.tar.gz
+*.tar.gz.sha256
+*.info
+extra.fragment
