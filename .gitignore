@@ -3,4 +3,6 @@ workspace/
 *.tar.gz
 *.tar.gz.sha256
 *.info
+*.br2.fragment
 extra.fragment
+build.log

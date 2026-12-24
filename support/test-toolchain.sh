@@ -6,10 +6,15 @@ T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 fail=0; ok() { echo "OK    $*"; }; bad() { echo "FAIL  $*"; fail=1; }
 
 cat > "$T/a.c" <<'C'
+#include <pthread.h>
+#include <stdio.h>
+#include <math.h>
 static void *f(void *a){ return a; }
 int main(void){ pthread_t t; pthread_create(&t,0,f,0); pthread_join(t,0); printf("%f\n", sin(1.0)); return 0; }
 C
 cat > "$T/b.cpp" <<'C'
+#include <string>
+#include <cstdio>
 int main(){ std::string s="ok"; std::puts(s.c_str()); return 0; }
 C
 
