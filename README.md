@@ -31,10 +31,10 @@ Workflow `build-toolchain` (inputs `version`, `push_image`):
 
 | Output | Location | Used for |
 |---|---|---|
-| `a30-toolchain-vN.tar.gz` and `.sha256` | Releases `toolchain-vN` | rootfs external toolchain, application builds |
-| `a30-toolchain-vN.info` | Releases | Buildroot commit, GCC and kernel headers versions |
-| `a30-toolchain-vN.br2.fragment` | Releases | defconfig snippet for the rootfs repo (external toolchain) |
-| `ghcr.io/<owner>/a30-toolchain:vN` and `:latest` | GHCR | Docker-based builds |
+| `a30-toolchain-vN.tar.gz` (+ `.sha256/.info/.br2.fragment`) | Releases `toolchain-vN` | host linux/amd64 (nama lama, compat) |
+| `a30-toolchain-vN-aarch64.tar.gz` (+ `.sha256/.info/.br2.fragment`) | Releases `toolchain-vN` | host linux/arm64 (native; juga Apple Silicon via Docker) |
+| `a30-toolchain-vN-linux-{amd64,arm64}.tar.gz` | Releases `toolchain-vN` | alias untuk Docker build multi-arch |
+| `ghcr.io/<owner>/a30-toolchain:vN` and `:latest` | GHCR | Docker image multi-arch (linux/amd64,linux/arm64) |
 
 After creating the repo: Settings, Actions, General, Workflow permissions, select Read and write. The GHCR package is
 private by default; make it public if other repos must pull it without logging in. If the repo is not
@@ -59,6 +59,11 @@ docker run --rm -v "$PWD:/root/workspace" ghcr.io/<owner>/a30-toolchain:v1 make 
 Variables preset in the image: `A30_TOOLCHAIN`, `SYSROOT`, `PREFIX` (`$SYSROOT/usr`), `CROSS_COMPILE`, `PATH`,
 `PKG_CONFIG_SYSROOT_DIR`, `PKG_CONFIG_LIBDIR`. The image is Ubuntu 24.04 because the SDK host tools are built on
 ubuntu-24.04 (glibc 2.39); the runtime image must not be older.
+
+## Host arch / macOS (opsi A: Docker)
+- Target tetap `arm-buildroot-linux-gnueabihf` (A30). Yang beda: arch host yang menjalankan compiler.
+- Release asset: `a30-toolchain-vN.tar.gz` (linux/amd64, nama lama/compat), `a30-toolchain-vN-aarch64.tar.gz` (linux/arm64), plus alias `-linux-amd64/-linux-arm64` untuk build image.
+- Image Docker `ghcr.io/<owner>/a30-toolchain:vN` = manifest multi-arch `linux/amd64,linux/arm64` (native di x64, ARM64 Linux, macOS Docker Desktop Apple Silicon/Intel; tanpa qemu).
 
 ## Using without Docker
 

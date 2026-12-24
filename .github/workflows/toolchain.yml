@@ -19,10 +19,23 @@ permissions:
 
 jobs:
   build:
-    runs-on: ubuntu-24.04
+    name: build (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: amd64
+            suffix: ""
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+            suffix: "-aarch64"
     env:
       VERSION: ${{ inputs.version }}
+      ARCH: ${{ matrix.arch }}
+      SUFFIX: ${{ matrix.suffix }}
     steps:
       - uses: actions/checkout@v4
 
@@ -36,37 +49,97 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .work/dl
-          key: br-dl-${{ hashFiles('configs/**') }}
-          restore-keys: br-dl-
+          key: br-dl-${{ matrix.arch }}-${{ hashFiles('configs/**') }}
+          restore-keys: |
+            br-dl-${{ matrix.arch }}-
+            br-dl-
 
       - name: Build toolchain
         run: bash build.sh
 
+      - name: Rename tarball (arch-suffixed + linux-arch alias)
+        run: |
+          set -euo pipefail
+          BASE="a30-toolchain-v${VERSION}"
+          if [ -n "$SUFFIX" ]; then
+            mv "${BASE}.tar.gz" "${BASE}${SUFFIX}.tar.gz"
+            mv "${BASE}.tar.gz.sha256" "${BASE}${SUFFIX}.tar.gz.sha256"
+            mv "${BASE}.info" "${BASE}${SUFFIX}.info"
+            cp "${BASE}.br2.fragment" "${BASE}${SUFFIX}.br2.fragment"
+          fi
+          # nama stabil untuk Dockerfile multi-arch (linux/<arch>)
+          cp "${BASE}${SUFFIX}.tar.gz" "${BASE}-linux-${ARCH}.tar.gz"
+          sha256sum "${BASE}${SUFFIX}.tar.gz" > "${BASE}${SUFFIX}.tar.gz.sha256"
+
       - name: Test the built toolchain
         run: |
-          support/install-sdk.sh "a30-toolchain-v${VERSION}.tar.gz" "$RUNNER_TEMP/a30-toolchain"
+          BASE="a30-toolchain-v${VERSION}${SUFFIX}"
+          support/install-sdk.sh "${BASE}.tar.gz" "$RUNNER_TEMP/a30-toolchain"
           support/test-toolchain.sh "$RUNNER_TEMP/a30-toolchain"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: a30-toolchain-v${{ inputs.version }}
-          path: a30-toolchain-v${{ inputs.version }}.*
+          name: a30-toolchain-v${{ inputs.version }}-${{ matrix.arch }}
+          path: |
+            a30-toolchain-v${{ inputs.version }}${{ matrix.suffix }}.*
+            a30-toolchain-v${{ inputs.version }}-linux-${{ matrix.arch }}.tar.gz
           retention-days: 90
+
+  publish:
+    name: publish release + image
+    runs-on: ubuntu-24.04
+    needs: build
+    timeout-minutes: 60
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: a30-toolchain-v${{ inputs.version }}-*
+          merge-multiple: true
+
+      - name: Show artifacts
+        run: ls -lh a30-toolchain-v${VERSION}*
 
       - name: Publish to GitHub Releases
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          set -euo pipefail
           TAG="toolchain-v${VERSION}"
-          FILES=(a30-toolchain-v${VERSION}.tar.gz a30-toolchain-v${VERSION}.tar.gz.sha256 a30-toolchain-v${VERSION}.info a30-toolchain-v${VERSION}.br2.fragment)
+          # amd64 tarball pakai nama lama (compat) + alias linux-amd64; arm64 pakai -aarch64 + linux-arm64
+          FILES=(
+            "a30-toolchain-v${VERSION}.tar.gz"
+            "a30-toolchain-v${VERSION}.tar.gz.sha256"
+            "a30-toolchain-v${VERSION}.info"
+            "a30-toolchain-v${VERSION}.br2.fragment"
+            "a30-toolchain-v${VERSION}-aarch64.tar.gz"
+            "a30-toolchain-v${VERSION}-aarch64.tar.gz.sha256"
+            "a30-toolchain-v${VERSION}-aarch64.info"
+            "a30-toolchain-v${VERSION}-aarch64.br2.fragment"
+            "a30-toolchain-v${VERSION}-linux-amd64.tar.gz"
+            "a30-toolchain-v${VERSION}-linux-arm64.tar.gz"
+          )
+          for f in "${FILES[@]}"; do [ -f "$f" ] || { echo "missing: $f"; exit 1; }; done
+          NOTES="arm-buildroot-linux-gnueabihf toolchain for Miyoo A30 (Buildroot/GCC versions: see .info).
+          Assets: amd64 host = a30-toolchain-v${VERSION}.tar.gz, arm64 host = a30-toolchain-v${VERSION}-aarch64.tar.gz.
+          Docker image is multi-arch (linux/amd64,linux/arm64) — works native on x64, ARM64, macOS (Docker Desktop)."
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "${FILES[@]}" --clobber
           else
             gh release create "$TAG" "${FILES[@]}" --target "$GITHUB_SHA" \
-              --title "Toolchain v${VERSION}" \
-              --notes "arm-buildroot-linux-gnueabihf toolchain for Miyoo A30 (Buildroot/GCC versions: see .info)" \
-              --latest=false
+              --title "Toolchain v${VERSION}" --notes "$NOTES" --latest=false
           fi
+
+      - name: Set up QEMU
+        if: ${{ inputs.push_image }}
+        uses: docker/setup-qemu-action@v3
+
+      - name: Set up Docker Buildx
+        if: ${{ inputs.push_image }}
+        uses: docker/setup-buildx-action@v3
 
       - name: Login GHCR
         if: ${{ inputs.push_image }}
@@ -76,13 +149,22 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ github.token }}
 
-      - name: Build and push Docker image
+      - name: Build and push multi-arch Docker image
+        if: ${{ inputs.push_image }}
+        run: |
+          set -euo pipefail
+          IMG="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/a30-toolchain"
+          docker buildx build \
+            --platform linux/amd64,linux/arm64 \
+            --build-arg VERSION="v${VERSION}" \
+            -t "$IMG:v${VERSION}" \
+            -t "$IMG:latest" \
+            --push .
+          echo "Image (multi-arch): $IMG:v${VERSION}" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Smoke test image (native arch)
         if: ${{ inputs.push_image }}
         run: |
           IMG="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/a30-toolchain"
-          docker build --build-arg TOOLCHAIN_TARBALL="a30-toolchain-v${VERSION}.tar.gz" \
-            -t "$IMG:v${VERSION}" -t "$IMG:latest" .
+          docker pull "$IMG:v${VERSION}"
           docker run --rm "$IMG:v${VERSION}" /opt/a30-support/test-toolchain.sh /opt/a30-toolchain
-          docker push "$IMG:v${VERSION}"
-          docker push "$IMG:latest"
-          echo "Image: $IMG:v${VERSION}" >> "$GITHUB_STEP_SUMMARY"
