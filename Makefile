@@ -25,13 +25,13 @@ fetch:
 
 docker:
 	@test -f $(TARBALL) || { echo "$(TARBALL) not found: run 'make fetch' or 'make toolchain'"; exit 1; }
-	docker build --build-arg TOOLCHAIN_TARBALL=$(TARBALL) --build-arg VERSION=v$(VERSION) -t $(IMAGE) .
+	docker build --build-arg TOOLCHAIN_TARBALL=$(TARBALL) --build-arg VERSION=$(VERSION) -t $(IMAGE) .
 
 # build + push image multi-arch (butuh a30-toolchain-v$(VERSION)-linux-{amd64,arm64}.tar.gz di context)
 docker-multiarch:
 	@test -f a30-toolchain-v$(VERSION)-linux-amd64.tar.gz || { echo "missing linux-amd64 tarball"; exit 1; }
 	@test -f a30-toolchain-v$(VERSION)-linux-arm64.tar.gz || { echo "missing linux-arm64 tarball"; exit 1; }
-	docker buildx build --platform linux/amd64,linux/arm64 --build-arg VERSION=v$(VERSION) -t $(IMAGE) .
+	docker buildx build --platform linux/amd64,linux/arm64 --build-arg VERSION=$(VERSION) -t $(IMAGE) .
 
 workspace:
 	mkdir -p workspace

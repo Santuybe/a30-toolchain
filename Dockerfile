@@ -23,7 +23,7 @@ RUN set -e; \
     elif [ -f "/tmp/a30-toolchain-v${VERSION}.tar.gz" ]; then \
       T="/tmp/a30-toolchain-v${VERSION}.tar.gz"; \
     else \
-      echo "No toolchain tarball for TARGETARCH=${TARGETARCH} VERSION=${VERSION} TOOLCHAIN_TARBALL=${TOOLCHAIN_TARBALL}" >&2; ls -la /tmp/ >&2; exit 1; \
+      echo "No toolchain tarball for TARGETARCH=${TARGETARCH} VERSION=${VERSION} TOOLCHAIN_TARBALL=${TOOLCHAIN_TARBALL} (expected a30-toolchain-v${VERSION}-linux-${TARGETARCH}.tar.gz)" >&2; ls -la /tmp/ >&2; exit 1; \
     fi; \
     /opt/a30-support/install-sdk.sh "$T" /opt/a30-toolchain && rm -f /tmp/a30-toolchain-*.tar.gz && \
     printf '. /opt/a30-support/setup-env.sh /opt/a30-toolchain\n' >> /root/.bashrc
