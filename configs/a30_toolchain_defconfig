@@ -21,6 +21,13 @@ BR2_PACKAGE_SDL2_KMSDRM=y
 BR2_PACKAGE_SDL2_IMAGE=y
 BR2_PACKAGE_SDL2_TTF=y
 BR2_PACKAGE_ZLIB=y
+BR2_PACKAGE_XZ=y
+
+# MinUI+ packaging (mksquashfs/unsquashfs). Also installed into image by
+# support/build-squashfs-tools.sh for the hardcoded path MinUI+ expects.
+BR2_PACKAGE_SQUASHFS=y
+BR2_PACKAGE_SQUASHFS_GZIP=y
+BR2_PACKAGE_SQUASHFS_XZ=y
 
 BR2_INIT_NONE=y
 BR2_SYSTEM_BIN_SH_NONE=y
