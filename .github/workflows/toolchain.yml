@@ -8,6 +8,11 @@ on:
         type: string
         required: true
         default: "1"
+      config:
+        description: "v1 = legacy defconfig. v2 = synced for miyoo-a30-kernel-mainline (kernel 6.18.71)."
+        type: choice
+        default: v1
+        options: [v1, v2]
       push_image:
         description: "Push the Docker image to ghcr.io"
         type: boolean
@@ -36,6 +41,7 @@ jobs:
       VERSION: ${{ inputs.version }}
       ARCH: ${{ matrix.arch }}
       SUFFIX: ${{ matrix.suffix }}
+      TOOLCHAIN_CONFIG: ${{ inputs.config || 'v1' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -53,6 +59,14 @@ jobs:
           restore-keys: |
             br-dl-${{ matrix.arch }}-
             br-dl-
+
+      - name: Select defconfig
+        run: |
+          if [ "${{ inputs.config || 'v1' }}" = "v2" ]; then
+            echo "DEFCONFIG=$GITHUB_WORKSPACE/configs/a30_toolchain_v2_defconfig" >> "$GITHUB_ENV"
+          else
+            echo "DEFCONFIG=$GITHUB_WORKSPACE/configs/a30_toolchain_defconfig" >> "$GITHUB_ENV"
+          fi
 
       - name: Build toolchain
         run: bash build.sh
