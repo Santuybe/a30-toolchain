@@ -1,4 +1,6 @@
 FROM ubuntu:24.04
+SHELL ["/bin/bash", "-eu", "-o", "pipefail", "-c"]
+
 LABEL org.opencontainers.image.description="Miyoo A30 toolchain (arm-buildroot-linux-gnueabihf, Cortex-A7 hard-float). Multi-arch: linux/amd64,linux/arm64."
 
 ENV DEBIAN_FRONTEND=noninteractive
