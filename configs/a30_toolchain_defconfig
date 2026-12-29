@@ -1,14 +1,18 @@
-
 BR2_arm=y
 BR2_cortex_a7=y
 BR2_ARM_FPU_NEON_VFPV4=y
 BR2_ARM_EABIHF=y
+BR2_ARM_INSTRUCTIONS_THUMB2=y
 
 BR2_TOOLCHAIN_BUILDROOT=y
 BR2_TOOLCHAIN_BUILDROOT_GLIBC=y
 BR2_TOOLCHAIN_BUILDROOT_CXX=y
 
-# Target packages for MinUI/SpruceOS support
+# sync with miyoo-a30-kernel-mainline (kernel 6.18.71, sdboot external toolchain)
+BR2_GCC_VERSION_13=y
+BR2_KERNEL_HEADERS_6_12=y
+
+# Target packages for MinUI/SpruceOS support (SDK sysroot)
 BR2_PACKAGE_ALSA_LIB=y
 BR2_PACKAGE_ALSA_LIB_MIXER=y
 BR2_PACKAGE_ALSA_LIB_PCM=y
